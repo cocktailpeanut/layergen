@@ -1,5 +1,7 @@
 # LayerGen
 
+https://github.com/user-attachments/assets/54b82490-960f-40c2-9d89-a570f07f174d
+
 [![Install with Pinokio](https://badges.pinokio.co/install.svg)](https://pinokio.co/resolve?url=https://github.com/cocktailpeanut/layergen)
 
 A standalone Pinokio app that separates an image into transparent PNG layers with inclusionAI’s Ming-Image-0.2-Design-Layer. Its browser interface, ComfyUI engine, Python environment, models, uploads and outputs live inside this launcher.
