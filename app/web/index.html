@@ -6,11 +6,66 @@
     <meta name="theme-color" content="#f8f7f3" />
     <title>LayerGen</title>
     <link rel="icon" href="/studio-icon.png" />
-    <link rel="stylesheet" href="/studio.css?v=layergen2" />
-    <script type="module" src="/studio.js?v=layergen2"></script>
+    <link rel="stylesheet" href="/studio.css?v=layergen4" />
+    <script type="module" src="/studio.js?v=layergen4"></script>
   </head>
   <body>
     <main id="studio" aria-label="LayerGen">
+      <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+        <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+        <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></symbol>
+        <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" /></symbol>
+        <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.5-2.7 4" /><path d="M12 17.4h.01" /></symbol>
+        <symbol id="i-image" viewBox="0 0 24 24"><path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6" /><path d="m4 16 4.3-4.3a1.8 1.8 0 0 1 2.6 0L15 16" /><circle cx="15.5" cy="8.5" r="1.5" /><path d="M19 16v6M16 19h6" /></symbol>
+        <symbol id="i-command" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="m14.5 7.5-5 9" /></symbol>
+      </svg>
+      <header id="bar">
+        <div class="bar-side">
+          <img class="mark" src="/studio-icon.png" alt="" width="24" height="24" />
+          <span class="brand">LayerGen</span>
+          <span class="bar-divider" aria-hidden="true"></span>
+          <div class="menu-wrap">
+            <button id="canvas-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="canvas-menu" title="Canvas">
+              <span id="canvas-name">Canvas</span><svg><use href="#i-down" /></svg>
+            </button>
+            <div id="canvas-menu" class="menu" role="menu" aria-label="Canvas" hidden>
+              <button type="button" role="menuitem" data-canvas="new">New canvas</button>
+              <button type="button" role="menuitem" data-canvas="open">Open canvas…</button>
+              <hr />
+              <button type="button" role="menuitem" data-canvas="rename">Rename…</button>
+              <button type="button" role="menuitem" data-canvas="copy">Save a copy…</button>
+            </div>
+          </div>
+        </div>
+        <div class="bar-side">
+          <button id="add-image" type="button" title="Add an image (or drop or paste one)">
+            <svg><use href="#i-image" /></svg><span class="label">Add image</span>
+          </button>
+          <span class="bar-divider" aria-hidden="true"></span>
+          <button id="undo" class="icon" type="button" aria-label="Undo"><svg><use href="#i-undo" /></svg></button>
+          <button id="redo" class="icon" type="button" aria-label="Redo"><svg><use href="#i-redo" /></svg></button>
+          <span class="bar-divider" aria-hidden="true"></span>
+          <button id="zoom-out" class="icon" type="button" aria-label="Zoom out"><svg><use href="#i-minus" /></svg></button>
+          <div class="menu-wrap">
+            <button id="zoom-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="zoom-menu" aria-label="Zoom level">
+              <span id="zoom">100%</span>
+            </button>
+            <div id="zoom-menu" class="menu right" role="menu" aria-label="Zoom" hidden>
+              <button type="button" role="menuitem" data-zoom="fit">Zoom to fit <kbd>⇧1</kbd></button>
+              <button type="button" role="menuitem" data-zoom="selection">Zoom to selection <kbd>⇧2</kbd></button>
+              <button type="button" role="menuitem" data-zoom="actual">Zoom to 100% <kbd data-mod>0</kbd></button>
+            </div>
+          </div>
+          <button id="zoom-in" class="icon" type="button" aria-label="Zoom in"><svg><use href="#i-plus" /></svg></button>
+          <span class="bar-divider" aria-hidden="true"></span>
+          <button id="commands" type="button" aria-label="Open commands" title="Commands (/)">
+            <svg><use href="#i-command" /></svg><span class="label">Commands</span>
+          </button>
+          <button id="help" class="icon" type="button" aria-label="Shortcuts and gestures"><svg><use href="#i-help" /></svg></button>
+        </div>
+      </header>
       <canvas
         id="board"
         tabindex="0"
@@ -19,7 +74,8 @@
       <div id="layer-badges"></div>
       <div id="layer-picker" role="group" aria-label="Choose a layer" hidden></div>
       <div id="empty" hidden>
-        <button id="choose" type="button">Drop an image or paste</button>
+        <p class="empty-title">Drop an image or paste</p>
+        <button id="choose" type="button"><svg><use href="#i-image" /></svg>Choose an image</button>
         <div>
           <button id="example" type="button">Try the room study</button><span>·</span
           ><button id="browse" type="button">Open a canvas</button>
@@ -48,15 +104,7 @@
         <div id="suggestions" aria-label="Suggested commands" hidden></div>
       </form>
       <div class="foot">
-        <span id="message" role="status" aria-live="polite">Opening canvas…</span
-        ><button
-          id="commands"
-          type="button"
-          aria-label="Open canvas commands"
-          title="Canvas commands (/)"
-        >
-          /</button
-        ><span id="zoom"></span>
+        <span id="message" role="status" aria-live="polite">Opening canvas…</span>
       </div>
       <dialog id="picker">
         <form method="dialog" class="dialog-head">
@@ -74,6 +122,27 @@
             <button type="button" data-close>Cancel</button><button class="primary">Save</button>
           </div>
         </form>
+      </dialog>
+      <dialog id="shortcuts" aria-label="Shortcuts and gestures">
+        <form method="dialog" class="dialog-head">
+          <h2>Shortcuts and gestures</h2>
+          <button aria-label="Close">×</button>
+        </form>
+        <dl class="keys">
+          <dt>Pan</dt><dd>Drag empty space, hold <kbd>Space</kbd> and drag, or scroll with two fingers</dd>
+          <dt>Zoom</dt><dd>Scroll wheel, pinch, or <kbd data-mod>+</kbd> <kbd data-mod>−</kbd> · <kbd>⇧1</kbd> fits everything</dd>
+          <dt>Add an image</dt><dd>Add image, drop files anywhere, or paste with <kbd data-mod>V</kbd></dd>
+          <dt>Split an image</dt><dd>Select it, describe the layers, press <kbd>Enter</kbd></dd>
+          <dt>Pull a layer out</dt><dd>Drag it off its image. Hold <kbd data-alt>Alt</kbd> to drag a copy instead</dd>
+          <dt>Move a split image</dt><dd>Drag its background</dd>
+          <dt>See every layer</dt><dd>Click the layer count above the image</dd>
+          <dt>Select several</dt><dd><kbd>Shift</kbd>-drag a box, or <kbd>Shift</kbd>-click</dd>
+          <dt>Frame</dt><dd>Select several, then Commands → create frame</dd>
+          <dt>Nudge</dt><dd>Arrow keys, with <kbd>Shift</kbd> for 10 px</dd>
+          <dt>Duplicate · Delete</dt><dd><kbd data-mod>D</kbd> · <kbd>Delete</kbd></dd>
+          <dt>Undo · Redo</dt><dd><kbd data-mod>Z</kbd> · <kbd data-mod>⇧Z</kbd></dd>
+          <dt>Commands</dt><dd><kbd>/</kbd>, <kbd data-mod>K</kbd>, or start typing</dd>
+        </dl>
       </dialog>
       <dialog id="png">
         <form method="dialog" class="dialog-head">

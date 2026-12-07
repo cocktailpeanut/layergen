@@ -151,11 +151,13 @@ export class Board {
     this.frame = frame
     this.draw()
   }
+  // The top bar covers the canvas edge; `insetTop` keeps fitted content below it.
   fit(b) {
     const w = this.el.clientWidth,
-      h = this.el.clientHeight
+      t = this.insetTop || 0,
+      h = this.el.clientHeight - t
     if (!b) {
-      this.camera = { x: w / 2, y: h / 2, z: 1 }
+      this.camera = { x: w / 2, y: t + h / 2, z: 1 }
       return
     }
     const pad = Math.min(w * 0.07, 64),
@@ -167,7 +169,12 @@ export class Board {
         0.015,
         4,
       )
-    this.camera = { z, x: (w - b.w * z) / 2 - b.x * z, y: (h - b.h * z) / 2 - b.y * z - 10 }
+    this.camera = { z, x: (w - b.w * z) / 2 - b.x * z, y: t + (h - b.h * z) / 2 - b.y * z - 10 }
+  }
+  // Centre of the visible canvas below the top bar, in screen coordinates.
+  viewCenter() {
+    const t = this.insetTop || 0
+    return { x: this.el.clientWidth / 2, y: t + (this.el.clientHeight - t) / 2 }
   }
   screen(p) {
     const { x, y, z } = this.camera
@@ -178,7 +185,7 @@ export class Board {
     return { x: (p.x - x) / z, y: (p.y - y) / z }
   }
   center() {
-    return this.world({ x: this.el.clientWidth / 2, y: this.el.clientHeight / 2 })
+    return this.world(this.viewCenter())
   }
   resize() {
     const r = Math.min(devicePixelRatio || 1, 2),
@@ -659,6 +666,10 @@ export class Board {
       this.zoomAt(this.local(e), (gestureZoom * e.scale) / this.camera.z)
     }, { passive: false })
     el.addEventListener("gestureend", () => { gestureZoom = null })
+    // A mouse wheel moves in whole notches (Windows and Linux report 120 per notch, Firefox
+    // reports lines); trackpads send small continuous deltas. Notches zoom at the pointer by a
+    // fixed step, with or without Ctrl/⌘. Trackpads pan, and their pinch (Ctrl+wheel) zooms.
+    let lastWheel = { at: -Infinity, trackpad: false }
     el.addEventListener(
       "wheel",
       (e) => {
@@ -669,7 +680,14 @@ export class Board {
         const dx = e.deltaX * (mode === 1 ? 16 : mode === 2 ? el.clientWidth : 1)
         const dy = e.deltaY * (mode === 1 ? 16 : mode === 2 ? el.clientHeight : 1)
         const p = this.local(e)
-        if (e.ctrlKey || e.metaKey) this.zoomAt(p, Math.exp(-clamp(dy, -120, 120) * 0.01))
+        const notch =
+          dy !== 0 &&
+          (mode === 1 ||
+            (e.deltaX === 0 && Math.abs(dy) >= 50 && e.wheelDeltaY && e.wheelDeltaY % 120 === 0))
+        const mouse = notch && !(lastWheel.trackpad && e.timeStamp - lastWheel.at < 150)
+        lastWheel = { at: e.timeStamp, trackpad: !mouse }
+        if (mouse) this.zoomAt(p, dy < 0 ? 1.22 : 1 / 1.22)
+        else if (e.ctrlKey || e.metaKey) this.zoomAt(p, Math.exp(-clamp(dy, -120, 120) * 0.01))
         else {
           this.camera.x -= dx
           this.camera.y -= dy

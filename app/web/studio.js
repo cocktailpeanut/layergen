@@ -19,7 +19,10 @@ let config,
   pasteTimer
 const undo = [],
   redo = []
-const idleHint = "Drag empty space to pan · Shift-drag to select · / for commands"
+const idleHint = matchMedia("(pointer: coarse)").matches
+  ? "Drag empty space to pan · Press and hold, then drag to select"
+  : "Drag empty space to pan · Shift-drag to select"
+const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 const editable = (target) => target.closest?.("input,textarea,select,[contenteditable=true]")
 const enabled = () => ready && !busy
 function status(message, error = false) {
@@ -136,10 +139,20 @@ const submitSplit = attempt(async () => {
   board.el.focus({ preventScroll: true })
   await splits.start(item, { ...draft, count: Number($("count").value), speed: splitSpeed(draft) }, config, false)
 })
+function renderBar() {
+  $("zoom").textContent = Math.round(board.camera.z * 100) + "%"
+  $("undo").disabled = !ready || !undo.length
+  $("redo").disabled = !ready || !redo.length
+  const name = store.project?.name || "Canvas"
+  if ($("canvas-name").textContent !== name) {
+    $("canvas-name").textContent = name
+    document.title = name + " · LayerGen"
+  }
+}
 function render() {
+  renderBar()
   layerPicker.render(ready)
   $("empty").hidden = !ready || board.doc.objects.length > 0 || board.doc.frames.length > 0 || menu
-  $("zoom").textContent = ready ? Math.round(board.camera.z * 100) + "%" : ""
   const form = $("command"),
     b = board.selection
   form.hidden = !ready || !!layerPicker.open || board.drag?.moved || (!b && !menu)
@@ -167,7 +180,7 @@ function render() {
   const w = board.el.clientWidth,
     h = board.el.clientHeight
   const left = Math.max(8, Math.min(w - form.offsetWidth - 8, p.x - form.offsetWidth / 2))
-  const top = Math.max(8, Math.min(h - form.offsetHeight - 43, p.y + 12))
+  const top = Math.max((board.insetTop || 0) + 8, Math.min(h - form.offsetHeight - 43, p.y + 12))
   form.style.left = left + "px"
   form.style.top = top + "px"
   form.classList.toggle("up", top + form.offsetHeight + 185 > h && top > 150)
@@ -594,15 +607,7 @@ function actions() {
     }),
   )
   add("save a copy", saveCopy, ["save copy"])
-  add(
-    "fit canvas",
-    () => {
-      board.fit(bounds([...board.doc.objects, ...board.doc.frames]))
-      board.draw()
-      changed()
-    },
-    ["fit", "zoom to fit"],
-  )
+  add("fit canvas", () => zoomTo("fit"), ["fit", "zoom to fit"])
   if (undo.length) add("undo", () => restoreHistory(undo, redo))
   if (redo.length) add("redo", () => restoreHistory(redo, undo))
   add("room study", example)
@@ -650,8 +655,94 @@ $("query").onfocus = () => {
   suggest()
 }
 $("query").oninput = suggest
+
+// Top bar: canvas menu, adding images, history, zoom, commands and the shortcuts sheet.
+function zoomTo(target) {
+  if (target === "fit") board.fit(bounds([...board.doc.objects, ...board.doc.frames]))
+  else if (target === "selection") board.fit(board.selection || bounds(board.doc.objects))
+  else if (target === "actual") board.zoomAt(board.viewCenter(), 1 / board.camera.z)
+  else board.zoomAt(board.viewCenter(), target)
+  board.draw()
+  changed()
+}
+function chooseImage() {
+  if (!enabled()) return
+  board.last = board.center()
+  $("file").click()
+}
+const closers = []
+function closeMenus() {
+  for (const close of closers) close()
+}
+function menuButton(button, menu, onChoose) {
+  const items = () => [...menu.querySelectorAll("[role=menuitem]")]
+  const close = (focus = false) => {
+    if (menu.hidden) return
+    menu.hidden = true
+    button.setAttribute("aria-expanded", "false")
+    if (focus) button.focus()
+  }
+  closers.push(close)
+  button.onclick = () => {
+    if (!menu.hidden) return close()
+    closeMenus()
+    menu.hidden = false
+    button.setAttribute("aria-expanded", "true")
+    items()[0].focus()
+  }
+  menu.addEventListener("keydown", (e) => {
+    const list = items(),
+      i = list.indexOf(document.activeElement)
+    if (e.key === "Tab") return close()
+    // Keys inside an open menu never reach the canvas shortcuts.
+    e.stopPropagation()
+    if (e.key === "Escape") close(true)
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault()
+      list[(i + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length].focus()
+    }
+  })
+  menu.addEventListener("click", (e) => {
+    const item = e.target.closest("[role=menuitem]")
+    if (!item) return
+    close()
+    if (enabled()) onChoose(item)
+  })
+}
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest(".menu-wrap")) closeMenus()
+})
+menuButton($("canvas-button"), $("canvas-menu"), (item) => {
+  const choice = item.dataset.canvas
+  if (choice === "new") createDialog()
+  else if (choice === "open") attempt(openPicker)()
+  else if (choice === "copy") saveCopy()
+  else
+    nameDialog("Rename canvas", store.project.name, (name) => {
+      store.project.name = name
+      changed()
+    })
+})
+menuButton($("zoom-button"), $("zoom-menu"), (item) => zoomTo(item.dataset.zoom))
+$("zoom-in").onclick = () => enabled() && zoomTo(1.22)
+$("zoom-out").onclick = () => enabled() && zoomTo(1 / 1.22)
+$("undo").onclick = attempt(() => restoreHistory(undo, redo))
+$("redo").onclick = attempt(() => restoreHistory(redo, undo))
+$("add-image").onclick = chooseImage
+$("help").onclick = () => $("shortcuts").showModal()
 $("commands").onclick = () => showCommands()
-$("choose").onclick = () => $("file").click()
+$("choose").onclick = chooseImage
+for (const key of document.querySelectorAll("kbd[data-mod]"))
+  key.textContent = (mac ? "⌘" : "Ctrl+") + key.textContent
+for (const key of document.querySelectorAll("kbd[data-alt]")) key.textContent = mac ? "⌥" : "Alt"
+$("undo").title = `Undo (${mac ? "⌘Z" : "Ctrl+Z"})`
+$("redo").title = `Redo (${mac ? "⇧⌘Z" : "Ctrl+Shift+Z"})`
+$("zoom-in").title = `Zoom in (${mac ? "⌘+" : "Ctrl++"})`
+$("zoom-out").title = `Zoom out (${mac ? "⌘−" : "Ctrl+−"})`
+new ResizeObserver(() => {
+  board.insetTop = $("bar").offsetHeight
+}).observe($("bar"))
+board.insetTop = $("bar").offsetHeight
 $("browse").onclick = attempt(openPicker)
 $("new-project").onclick = () => createDialog()
 $("example").onclick = attempt(example)
@@ -760,9 +851,24 @@ document.addEventListener("keydown", (e) => {
       e.preventDefault()
       board.select(board.doc.objects.map((o) => o.id))
     }
+    if (k === "k") {
+      e.preventDefault()
+      showCommands()
+    }
+    const zoom = { "=": 1.22, "+": 1.22, "-": 1 / 1.22, 0: "actual" }[k]
+    if (zoom) {
+      e.preventDefault()
+      zoomTo(zoom)
+    }
     return
   }
   if (e.altKey) return
+  // On a focused canvas with a selected image, typing starts its split prompt instead.
+  if (e.shiftKey && (e.code === "Digit1" || e.code === "Digit2") && !(e.target === board.el && splitImage())) {
+    e.preventDefault()
+    zoomTo(e.code === "Digit1" ? "fit" : "selection")
+    return
+  }
   if (k === " " && e.target === board.el) {
     e.preventDefault()
     board.space = true
