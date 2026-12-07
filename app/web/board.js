@@ -38,8 +38,25 @@ export class Board {
     this.space = false
     this.last = null
     this.progress = new Map()
+    this.refreshTheme()
     this.bind()
     new ResizeObserver(() => this.resize()).observe(element)
+  }
+  // Canvas colours come from the CSS theme tokens (--canvas-*). Call again after a theme change.
+  refreshTheme() {
+    const css = getComputedStyle(document.documentElement)
+    const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback
+    this.theme = {
+      dot: token("--canvas-dot", "#d7d5ce"),
+      frame: token("--canvas-frame", "#ffffff99"),
+      frameLine: token("--canvas-frame-line", "#999a96"),
+      label: token("--canvas-label", "#575952"),
+      empty: token("--canvas-empty", "#e6e5e0"),
+      handle: token("--canvas-handle", "#ffffff"),
+      accent: token("--canvas-accent", "#3159e7"),
+      tag: token("--canvas-tag", "#294bce"),
+      surface: token("--surface", "#ffffff"),
+    }
   }
   async image(src, mask = false) {
     if (
@@ -214,7 +231,7 @@ export class Board {
   paint(ctx, o, x, y, scale) {
     const im = this.images.get(o.src)?.im
     if (!im?.complete || !im.naturalWidth) {
-      ctx.fillStyle = "#e6e5e0"
+      ctx.fillStyle = this.theme.empty
       ctx.fillRect(x, y, o.w * scale, o.h * scale)
       return
     }
@@ -264,7 +281,7 @@ export class Board {
     ctx.translate(-x, -y)
     ctx.lineWidth = 2 / Math.sqrt(sx * sy)
     ctx.lineCap = "round"
-    ctx.strokeStyle = "#3159e7"
+    ctx.strokeStyle = this.theme.accent
     ctx.stroke(item.edge)
     ctx.restore()
     return true
@@ -277,7 +294,7 @@ export class Board {
     ctx.setTransform(this.el.width / (w || 1), 0, 0, this.el.height / (h || 1), 0, 0)
     ctx.clearRect(0, 0, w, h)
     const step = clamp(25 * z, 15, 32)
-    ctx.fillStyle = "#d7d5ce"
+    ctx.fillStyle = this.theme.dot
     for (let x = ((this.camera.x % step) + step) % step; x < w; x += step)
       for (let y = ((this.camera.y % step) + step) % step; y < h; y += step)
         ctx.fillRect(Math.round(x), Math.round(y), 1.2, 1.2)
@@ -285,11 +302,11 @@ export class Board {
     ctx.lineWidth = 1
     for (const f of this.doc.frames) {
       const p = this.screen(f)
-      ctx.fillStyle = "#fff9"
+      ctx.fillStyle = this.theme.frame
       ctx.fillRect(p.x, p.y, f.w * z, f.h * z)
-      ctx.strokeStyle = "#999a96"
+      ctx.strokeStyle = this.theme.frameLine
       ctx.strokeRect(p.x, p.y, f.w * z, f.h * z)
-      ctx.fillStyle = "#575952"
+      ctx.fillStyle = this.theme.label
       if (this.frame !== f.id) ctx.fillText(f.name, p.x, p.y - 8)
     }
     for (const o of this.doc.objects) {
@@ -301,17 +318,17 @@ export class Board {
       this.paint(ctx, o, p.x, p.y - lift, z)
       const msg = this.progress.get(o.pending)
       if (o.pending) {
-        ctx.fillStyle = "#fff"
+        ctx.fillStyle = this.theme.surface
         const label = msg || "Splitting…"
         ctx.fillRect(p.x, p.y + o.h * z + 2, ctx.measureText(label).width + 12, 20)
-        ctx.fillStyle = "#3159e7"
+        ctx.fillStyle = this.theme.accent
         ctx.fillText(label, p.x + 5, p.y + o.h * z + 16)
       } else if (
         !o.crop &&
         !this.selected.includes(o.id) &&
         !this.doc.frames.some((f) => encloses(f, o))
       ) {
-        ctx.fillStyle = "#565752"
+        ctx.fillStyle = this.theme.label
         ctx.fillText(o.name, p.x, p.y - 8)
       }
     }
@@ -327,7 +344,7 @@ export class Board {
       const p = this.screen(hover)
       const x = clamp(p.x, 2, Math.max(2, w - ctx.measureText(hover.name).width - 12))
       const y = Math.max(21, p.y - 4)
-      ctx.fillStyle = "#294bce"
+      ctx.fillStyle = this.theme.tag
       ctx.fillRect(x, y - 18, ctx.measureText(hover.name).width + 10, 18)
       ctx.fillStyle = "#fff"
       ctx.fillText(hover.name, x + 5, y - 5)
@@ -336,24 +353,24 @@ export class Board {
       const p = this.screen(b),
         right = p.x + b.w * z,
         bottom = p.y + b.h * z
-      ctx.strokeStyle = "#3159e7"
+      ctx.strokeStyle = this.theme.accent
       if (!single?.crop || !this.outline(single)) ctx.strokeRect(p.x, p.y, b.w * z, b.h * z)
       for (const x of [p.x, right])
         for (const y of [p.y, bottom]) {
-          ctx.fillStyle = "white"
+          ctx.fillStyle = this.theme.handle
           ctx.fillRect(x - 2.5, y - 2.5, 5, 5)
           ctx.strokeRect(x - 2.5, y - 2.5, 5, 5)
         }
       const label =
         this.currentFrame?.name ||
         (this.selected.length === 1 ? this.items[0]?.name : this.selected.length + " objects")
-      ctx.fillStyle = "#3159e7"
+      ctx.fillStyle = this.theme.accent
       ctx.fillText(label || "", p.x, p.y - 8)
     }
     if (this.drag?.marquee && this.drag.moved) {
       const { a, b } = this.drag
-      ctx.fillStyle = "#3159e718"
-      ctx.strokeStyle = "#3159e7"
+      ctx.fillStyle = this.theme.accent + "1f"
+      ctx.strokeStyle = this.theme.accent
       ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y)
       ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y)
     }

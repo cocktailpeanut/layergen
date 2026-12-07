@@ -730,6 +730,22 @@ $("undo").onclick = attempt(() => restoreHistory(undo, redo))
 $("redo").onclick = attempt(() => restoreHistory(redo, undo))
 $("add-image").onclick = chooseImage
 $("help").onclick = () => $("shortcuts").showModal()
+// theme.js picks the saved or system theme before paint; this button switches it and remembers the choice.
+function renderTheme() {
+  const dark = window.layergenTheme?.get() === "dark"
+  const label = dark ? "Switch to light theme" : "Switch to dark theme"
+  $("theme").setAttribute("aria-label", label)
+  $("theme").title = label
+  $("theme-icon").setAttribute("href", dark ? "#i-sun" : "#i-moon")
+}
+$("theme").onclick = () =>
+  window.layergenTheme?.set(window.layergenTheme.get() === "dark" ? "light" : "dark")
+window.addEventListener("layergen-theme", () => {
+  board.refreshTheme()
+  renderTheme()
+  board.draw()
+})
+renderTheme()
 $("commands").onclick = () => showCommands()
 $("choose").onclick = chooseImage
 for (const key of document.querySelectorAll("kbd[data-mod]"))

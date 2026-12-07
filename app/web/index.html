@@ -6,8 +6,9 @@
     <meta name="theme-color" content="#f8f7f3" />
     <title>LayerGen</title>
     <link rel="icon" href="/studio-icon.png" />
-    <link rel="stylesheet" href="/studio.css?v=layergen4" />
-    <script type="module" src="/studio.js?v=layergen4"></script>
+    <script src="/theme.js?v=layergen5"></script>
+    <link rel="stylesheet" href="/studio.css?v=layergen5" />
+    <script type="module" src="/studio.js?v=layergen5"></script>
   </head>
   <body>
     <main id="studio" aria-label="LayerGen">
@@ -19,6 +20,8 @@
         <symbol id="i-down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" /></symbol>
         <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.5-2.7 4" /><path d="M12 17.4h.01" /></symbol>
         <symbol id="i-image" viewBox="0 0 24 24"><path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6" /><path d="m4 16 4.3-4.3a1.8 1.8 0 0 1 2.6 0L15 16" /><circle cx="15.5" cy="8.5" r="1.5" /><path d="M19 16v6M16 19h6" /></symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" /></symbol>
         <symbol id="i-command" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="m14.5 7.5-5 9" /></symbol>
       </svg>
       <header id="bar">
@@ -40,10 +43,6 @@
           </div>
         </div>
         <div class="bar-side">
-          <button id="add-image" type="button" title="Add an image (or drop or paste one)">
-            <svg><use href="#i-image" /></svg><span class="label">Add image</span>
-          </button>
-          <span class="bar-divider" aria-hidden="true"></span>
           <button id="undo" class="icon" type="button" aria-label="Undo"><svg><use href="#i-undo" /></svg></button>
           <button id="redo" class="icon" type="button" aria-label="Redo"><svg><use href="#i-redo" /></svg></button>
           <span class="bar-divider" aria-hidden="true"></span>
@@ -63,7 +62,11 @@
           <button id="commands" type="button" aria-label="Open commands" title="Commands (/)">
             <svg><use href="#i-command" /></svg><span class="label">Commands</span>
           </button>
+          <button id="theme" class="icon" type="button" aria-label="Switch to dark theme"><svg><use id="theme-icon" href="#i-moon" /></svg></button>
           <button id="help" class="icon" type="button" aria-label="Shortcuts and gestures"><svg><use href="#i-help" /></svg></button>
+          <button id="add-image" type="button" title="Add an image (or drop or paste one)">
+            <svg><use href="#i-image" /></svg><span class="label">Add image</span>
+          </button>
         </div>
       </header>
       <canvas
