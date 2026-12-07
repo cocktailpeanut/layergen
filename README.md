@@ -4,11 +4,43 @@
 
 A standalone Pinokio app that separates an image into transparent PNG layers with inclusionAI’s Ming-Image-0.2-Design-Layer. Its browser interface, ComfyUI engine, Python environment, models, uploads and outputs live inside this launcher.
 
-## Install and run
+## Run with 1-Click Launch (Recommended)
 
-If you have the launcher ZIP, extract its `layergen` folder into the `api` folder in your Pinokio home. Open **LayerGen** in Pinokio.
+Install and run LayerGen in one click from its [Pinokio page](https://pinokio.co/apps/github-com-cocktailpeanut-layergen).
 
-Choose **Install** once, then **Start** and **Open Studio**. On Apple Silicon with macOS 14 or later, the installer downloads 37.63 GB of MLX weights. Other platforms download 19.24 GB of ComfyUI weights. Allow additional space for the engine and Python dependencies. The installer resumes interrupted downloads and verifies each new model against its pinned SHA-256. On updates it reuses installed files using their size, modification time and saved verification or Hugging Face download record. Restoring the files on another Colab runtime can change their filesystem IDs and status-change times without triggering a full read.
+## Run Manually
+
+You need `git`, [uv](https://docs.astral.sh/uv/getting-started/installation/), the Hugging Face CLI (`pip install -U "huggingface_hub[cli]"` provides the `hf` command) and Python 3 to run the installer. The models take 19.24 GB, or 37.63 GB on Apple Silicon with macOS 14 or later, plus space for the engine and Python packages.
+
+### Install
+
+```bash
+git clone https://github.com/cocktailpeanut/layergen.git
+cd layergen/app
+python setup_studio.py
+```
+
+The installer clones ComfyUI v0.47.0 into `app/engine`, creates a Python 3.12 environment in `app/env` with PyTorch (the CUDA build on NVIDIA GPUs), then downloads the model weights into `app/data` and checks each against a pinned SHA-256. On Apple Silicon with macOS 14 or later it also installs the MLX engine and downloads its weights in place of the ComfyUI ones. Interrupted downloads resume when you run it again.
+
+### Launch
+
+On macOS or Linux:
+
+```bash
+env/bin/python serve.py --port 8188
+```
+
+On Windows:
+
+```bash
+env\Scripts\python serve.py --port 8188
+```
+
+Open http://127.0.0.1:8188 in your browser. With the ComfyUI weights (anywhere except Apple Silicon Macs on macOS 14 or later), add `--offload` to use ComfyUI's low-VRAM mode with CPU offload.
+
+To update, run `git pull` in the `layergen` folder, then `python setup_studio.py` again in `app`.
+
+## Use the studio
 
 The bar across the top holds the current canvas and the main controls. Click the canvas name to start a new canvas, open another, rename this one or save a copy. **Add image** picks a PNG, JPEG or WebP from your computer. The bar also has undo and redo, zoom (**−**, the zoom level with Zoom to fit, Zoom to selection and 100%, and **+**), **Commands** for every other action, the sun/moon button to switch between light and dark, and **?** for a sheet of shortcuts and gestures. The studio follows your system's light or dark setting until you choose one; your choice is remembered in that browser. On narrow screens it keeps the canvas name, Add image, undo, zoom, Commands and help.
 
