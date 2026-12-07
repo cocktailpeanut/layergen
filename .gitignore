@@ -1,0 +1,23 @@
+app/env/
+app/engine/
+app/mlx-engine/
+app/data/
+app/.ready
+app/.ready.tmp
+__pycache__/
+*.pyc
+logs/
+cache/
+ENVIRONMENT
+.DS_Store
+# Written by Pinokio on each machine
+.pinokio-sessions/
+.pinokio-skill/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+QWEN.md
+.clinerules
+.cursorrules
+.windsurfrules
+.geminiignore
