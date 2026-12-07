@@ -154,7 +154,7 @@ export class Splits {
       (prepared ? "Example · " : "") +
         layers.length +
         (layers.length === 1 ? " layer ready." : " layers ready.") +
-        " Drag a layer out to copy it.",
+        " Drag a layer off to pull it out, or hold " + (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌥" : "Alt") + " to drag a copy.",
     )
   }
   async poll() {

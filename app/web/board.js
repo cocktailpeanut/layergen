@@ -488,6 +488,9 @@ export class Board {
         this.select([hit.id])
       this.last = wp
       this.hovered = null
+      // Dragging a split object pulls it off its image and reveals the filled-in layers below.
+      // Alt/Option-drag leaves it in place and drags a copy. Grabbing the background moves the stack.
+      const stacked = hit?.stack && this.selected.length === 1 && !marquee ? hit : null
       this.drag = {
         pointer: e.pointerId,
         a: p,
@@ -500,8 +503,12 @@ export class Board {
         touchDown: background && e.pointerType === "touch" ? e.timeStamp : null,
         frame: frame && { ...frame },
         camera: { ...this.camera },
-        base: this.items.map((o) => ({ ...o })),
-        copyLayer: hit?.stack && this.selected.length === 1 && !marquee ? hit : null,
+        base: (stacked?.base && !e.altKey
+          ? this.doc.objects.filter((o) => o.stack === stacked.stack)
+          : this.items
+        ).map((o) => ({ ...o })),
+        copyLayer: stacked && e.altKey ? stacked : null,
+        pullLayer: stacked && !stacked.base && !e.altKey ? stacked : null,
         extra: e.shiftKey ? [...this.selected] : [],
       }
       el.setPointerCapture(e.pointerId)
@@ -513,8 +520,8 @@ export class Board {
       if (!d) {
         const last = this.world(p)
         this.last = last
-        el.style.cursor = e.shiftKey && !this.space ? "crosshair" : "grab"
         const layer = !this.space && !e.shiftKey && e.pointerType !== "touch" ? this.hit(last) : null
+        el.style.cursor = e.shiftKey && !this.space ? "crosshair" : e.altKey && layer?.stack ? "copy" : "grab"
         const hovered = layer?.crop ? layer.id : null
         if (hovered !== this.hovered) {
           this.hovered = hovered
@@ -534,13 +541,18 @@ export class Board {
           d.marquee = true
           d.pan = false
         }
-        el.style.cursor = d.marquee ? "crosshair" : "grabbing"
+        el.style.cursor = d.marquee ? "crosshair" : d.copyLayer ? "copy" : "grabbing"
         if (d.copyLayer) {
           d.preview = { ...d.copyLayer, id: uid(), stack: null, base: false }
           delete d.preview.pending
           delete d.preview.started
         } else if (!d.pan && !d.marquee) {
           this.events.checkpoint()
+          const pulled = d.pullLayer && this.doc.objects.find((o) => o.id === d.pullLayer.id)
+          if (pulled) {
+            pulled.stack = null
+            pulled.base = false
+          }
           if (!d.frame && !d.resize) {
             const lifted = this.items.filter((o) => o.crop && !o.base)
             this.doc.objects = [...this.doc.objects.filter((o) => !lifted.includes(o)), ...lifted]
@@ -614,7 +626,8 @@ export class Board {
       el.style.cursor = e.shiftKey && !this.space ? "crosshair" : "grab"
       this.draw()
       if (d.moved && !d.marquee && !(d.preview && e.type === "pointercancel")) {
-        if (!d.pan && !d.frame) this.settle(this.items)
+        if (!d.pan && !d.frame)
+          this.settle(this.doc.objects.filter((o) => d.base.some((b) => b.id === o.id)))
         this.events.changed()
       }
     }
