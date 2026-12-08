@@ -1,3 +1,5 @@
+import { layerBounds } from "./layer-geometry.js"
+
 // Older canvases kept the job or sample URL and the crop, but no stack ID.
 // Match each distinct output to a base at the same original image position.
 export function restoreLayerStacks(objects) {
@@ -67,7 +69,10 @@ export class LayerPicker {
     }
   }
   fill(layers) {
-    const key = JSON.stringify(layers.map(layer => [layer.id, !!this.board.images.get(layer.src)?.im.naturalWidth]))
+    const key = JSON.stringify(layers.map(layer => [
+      layer.id, layer.w, layer.h, layer.angle, layer.flipX, layer.flipY,
+      !!this.board.images.get(layer.src)?.im.naturalWidth,
+    ]))
     if (key !== this.panelKey) {
       this.panelKey = key
       this.panel.replaceChildren(...layers.map(layer => {
@@ -80,17 +85,21 @@ export class LayerPicker {
         thumb.setAttribute("aria-hidden", "true")
         const im = this.board.images.get(layer.src)?.im
         if (im?.naturalWidth) {
-          const [x, y, w, h] = layer.crop
-          const scale = Math.min(100 / w, 72 / h)
-          thumb.getContext("2d").drawImage(im, x, y, w, h,
-            (108 - w * scale) / 2, (80 - h * scale) / 2, w * scale, h * scale)
+          const box = layerBounds(layer)
+          const scale = Math.min(100 / box.w, 72 / box.h)
+          this.board.paint(thumb.getContext("2d"), layer,
+            (108 - layer.w * scale) / 2, (80 - layer.h * scale) / 2, scale)
         }
         const name = document.createElement("span")
         name.textContent = layer.name
         button.title = layer.name
         button.append(thumb, name)
-        button.onclick = () => {
-          if (!this.board.events.enabled()) return
+        button.onclick = (e) => {
+          if (!this.board.events.enabled() || this.board.secondaryClick(e)) return
+          if (e.shiftKey || this.board.selectionModifier(e)) {
+            this.board.toggleSelection(layer.id)
+            return
+          }
           this.close()
           this.board.select([layer.id])
           this.board.pickedLayer = layer.id
@@ -117,12 +126,13 @@ export class LayerPicker {
       buttons.delete(id)
     }
     const { w, h } = board.size
+    const minTop = (board.insetTop || 0) + 4
     const placed = []
     for (const [id, layers] of groups) {
       const anchor = layers.find(layer => layer.base) || layers[0]
-      const p = board.screen(anchor)
-      const right = p.x + anchor.w * board.camera.z
-      const bottom = p.y + anchor.h * board.camera.z
+      const box = layerBounds(anchor), p = board.screen(box)
+      const right = p.x + box.w * board.camera.z
+      const bottom = p.y + box.h * board.camera.z
       let button = buttons.get(id)
       if (!button) {
         button = document.createElement("button")
@@ -135,16 +145,16 @@ export class LayerPicker {
       const count = layers.length + (layers.length === 1 ? " layer" : " layers")
       if (button.textContent !== count) button.textContent = count
       button.setAttribute("aria-label", count + " · Choose a layer")
-      button.hidden = p.x > w || p.y > h || right < 0 || bottom < 0
+      button.hidden = p.x > w || p.y > h || right < 0 || bottom < minTop
       if (button.hidden && this.open === id) this.close()
       button.setAttribute("aria-expanded", String(id === this.open))
       if (button.hidden) continue
       const width = button.offsetWidth, height = button.offsetHeight
       const left = Math.max(4, Math.min(w - width - 4, p.x))
-      let top = Math.max(4, p.y - height - 6)
+      let top = Math.max(minTop, p.y - height - 6)
       // Also allow the frame name directly above a framed stack to be clicked.
-      if (board.doc.frames.some(f => Math.abs(f.y - anchor.y) * board.camera.z < 22 &&
-        Math.abs(f.x - anchor.x) * board.camera.z < width)) top = Math.max(4, p.y + 5)
+      if (board.doc.frames.some(f => Math.abs(f.y - box.y) * board.camera.z < 22 &&
+        Math.abs(f.x - box.x) * board.camera.z < width)) top = Math.max(minTop, p.y + 5)
       for (const rect of placed)
         if (left < rect.right && left + width > rect.left && top < rect.bottom && top + height > rect.top)
           top = rect.bottom + 3
@@ -155,7 +165,7 @@ export class LayerPicker {
       panel.hidden = false
       panel.style.left = Math.max(4, Math.min(w - panel.offsetWidth - 4, left)) + "px"
       const below = top + height + 4
-      panel.style.top = (below + panel.offsetHeight <= h - 4 ? below : Math.max(4, top - panel.offsetHeight - 4)) + "px"
+      panel.style.top = (below + panel.offsetHeight <= h - 4 ? below : Math.max(minTop, top - panel.offsetHeight - 4)) + "px"
     }
   }
 }

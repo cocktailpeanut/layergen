@@ -1,9 +1,18 @@
-import { Board, bounds, newDocument, uid } from "./board.js"
+import { Board, bounds, mac, newDocument, uid } from "./board.js"
+import { normalizedAngle, resizedLayer } from "./layer-geometry.js"
 import { CanvasStore, createProject, request } from "./projects.js"
 import { requestedLayers, Splits } from "./splits.js"
 import { LayerPicker } from "./layer-picker.js"
 
 const $ = (id) => document.getElementById(id)
+const selectionActions = $("selection-actions")
+const transformBar = $("layer-transform")
+const transformInputs = [...transformBar.querySelectorAll("input")]
+const flipButtons = [...transformBar.querySelectorAll("[data-flip]")]
+const copyLayerAction = $("layer-copy-action")
+const canvasSearch = $("canvas-search")
+const recentCanvasLimit = 5
+const canvasDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" })
 const copyOf = (value) => JSON.parse(JSON.stringify(value))
 const store = new CanvasStore(status)
 let config,
@@ -16,13 +25,15 @@ let config,
   namingAction,
   previewUrl,
   clipboard,
-  pasteTimer
+  pasteTimer,
+  canvases = [],
+  recentVisits = [],
+  listingCanvases
 const undo = [],
   redo = []
 const idleHint = matchMedia("(pointer: coarse)").matches
   ? "Drag empty space to pan · Press and hold, then drag to select"
   : "Drag empty space to pan · Shift-drag to select"
-const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 const editable = (target) => target.closest?.("input,textarea,select,[contenteditable=true]")
 const enabled = () => ready && !busy
 function status(message, error = false) {
@@ -141,6 +152,7 @@ const submitSplit = attempt(async () => {
 })
 function renderBar() {
   $("zoom").textContent = Math.round(board.camera.z * 100) + "%"
+  $("canvas-button").disabled = !ready
   $("undo").disabled = !ready || !undo.length
   $("redo").disabled = !ready || !redo.length
   const name = store.project?.name || "Canvas"
@@ -149,15 +161,29 @@ function renderBar() {
     document.title = name + " · LayerGen"
   }
 }
-function render() {
-  renderBar()
-  layerPicker.render(ready)
-  $("empty").hidden = !ready || board.doc.objects.length > 0 || board.doc.frames.length > 0 || menu
-  const form = $("command"),
-    b = board.selection
-  form.hidden = !ready || !!layerPicker.open || board.drag?.moved || (!b && !menu)
-  if (form.hidden) return
-  const image = splitImage()
+function updateCanvasInset() {
+  board.insetTop = $("bar").offsetHeight
+}
+function transformValue(item, key) {
+  const value = item[key] || 0
+  return Number(value.toFixed(2)) || Number(value.toPrecision(3))
+}
+function renderTransform(item) {
+  transformBar.hidden = !item
+  if (!item) return
+  for (const button of flipButtons) {
+    button.disabled = busy
+    button.setAttribute("aria-pressed", String(!!item[button.dataset.flip]))
+  }
+  for (const input of transformInputs) {
+    input.disabled = busy
+    if (input !== document.activeElement) {
+      const value = String(transformValue(item, input.dataset.transform))
+      if (input.value !== value) input.value = value
+    }
+  }
+}
+function renderCommand(form, image) {
   form.classList.toggle("composing", !!image)
   promptField.hidden = $("split-controls").hidden = !image
   $("query").hidden = !!image
@@ -174,16 +200,69 @@ function render() {
     $("suggestions").hidden = true
   } else promptField.setCustomValidity("")
   $("query").placeholder = menu ? "Type a command…" : defaultCommand()
-  const p = b
-    ? board.screen({ x: b.x + b.w / 2, y: b.y + b.h })
-    : { x: board.el.clientWidth / 2, y: board.el.clientHeight / 2 }
-  const w = board.el.clientWidth,
-    h = board.el.clientHeight
-  const left = Math.max(8, Math.min(w - form.offsetWidth - 8, p.x - form.offsetWidth / 2))
-  const top = Math.max((board.insetTop || 0) + 8, Math.min(h - form.offsetHeight - 43, p.y + 12))
-  form.style.left = left + "px"
-  form.style.top = top + "px"
-  form.classList.toggle("up", top + form.offsetHeight + 185 > h && top > 150)
+}
+function positionSelectionActions(selection, layer) {
+  const { clientWidth, clientHeight } = board.el
+  const { offsetWidth: width, offsetHeight: height } = selectionActions
+  const minY = (board.insetTop || 0) + 8, bottom = clientHeight - 32
+  const place = (x, y) => ({
+    x: Math.max(8, Math.min(clientWidth - width - 8, x)),
+    y: Math.max(minY, Math.min(bottom - height, y)),
+  })
+  let position
+  if (selection) {
+    const start = board.screen(selection)
+    const end = board.screen({ x: selection.x + selection.w, y: selection.y + selection.h })
+    const middleX = (start.x + end.x - width) / 2
+    const middleY = (start.y + end.y - height) / 2
+    const gap = layer ? 24 : 12
+    const rotation = layer && board.transformHandles(layer).rotation
+    const left = Math.min(start.x, rotation ? rotation.x - 15 : start.x) - gap
+    const right = Math.max(end.x, rotation ? rotation.x + 15 : end.x) + gap
+    const top = Math.min(start.y, rotation ? rotation.y - 15 : start.y) - gap
+    const lower = Math.max(end.y, rotation ? rotation.y + 15 : end.y) + gap
+    const vertical = [
+      place(middleX, lower),
+      place(middleX, top - height),
+    ]
+    const horizontal = [
+      place(right, middleY),
+      place(left - width, middleY),
+    ]
+    const candidates = layer ? [...horizontal, ...vertical] : [...vertical, ...horizontal]
+    // Prefer a spot beside a layer, and fall back to the least overlap.
+    const overlap = ({ x, y }) =>
+      Math.max(0, Math.min(x + width, right) - Math.max(x, left)) *
+      Math.max(0, Math.min(y + height, lower) - Math.max(y, top))
+    position = candidates.reduce((best, next) => overlap(next) < overlap(best) ? next : best)
+  } else position = place((clientWidth - width) / 2, clientHeight / 2 + 12)
+  selectionActions.style.left = position.x + "px"
+  selectionActions.style.top = position.y + "px"
+  const below = bottom - position.y - height, above = position.y - minY
+  const up = below < 194 && above > below
+  selectionActions.classList.toggle("up", up)
+  selectionActions.style.setProperty("--suggestions-height", Math.max(0, Math.min(190, (up ? above : below) - 4)) + "px")
+}
+function render() {
+  renderBar()
+  layerPicker.render(ready)
+  $("empty").hidden = !ready || board.doc.objects.length > 0 || board.doc.frames.length > 0 || menu
+  const form = $("command"), selection = board.selection
+  const draggingTransform = !!board.drag?.transform
+  const visible = ready && !layerPicker.open && !board.drag?.group && (!board.drag?.moved || draggingTransform)
+  const layer = visible && board.transformItem
+  const image = visible && !draggingTransform && splitImage()
+  const showCopy = !!layer?.crop && !draggingTransform && !menu && !image
+  renderTransform(layer && (board.transformPreview || layer))
+  copyLayerAction.hidden = !showCopy
+  $("copy-layer").disabled = busy
+  form.hidden = !visible || draggingTransform || showCopy || (!selection && !menu)
+  selectionActions.hidden = transformBar.hidden && form.hidden
+  if (selectionActions.hidden) return
+  selectionActions.classList.toggle("layer-menu", !!layer)
+  if (!form.hidden) renderCommand(form, image)
+  selectionActions.classList.toggle("transforming", draggingTransform)
+  positionSelectionActions(selection, layer)
 }
 function showCommands(value = "") {
   if (!ready) return
@@ -216,6 +295,34 @@ function updateLocation(project) {
   url.searchParams.set("canvas", project.id)
   history.replaceState(null, "", url)
 }
+function recentCanvasIds() {
+  try {
+    const ids = JSON.parse(localStorage.getItem("ming.recentCanvases"))
+    if (Array.isArray(ids)) return ids
+  } catch {}
+  return recentVisits
+}
+function rememberCanvas({ id, name, updated }) {
+  const record = { id, name, updated }
+  const index = canvases.findIndex((canvas) => canvas.id === id)
+  if (index === -1) canvases.unshift(record)
+  else canvases[index] = record
+  recentVisits = [id, ...recentCanvasIds().filter((canvasId) => canvasId !== id)].slice(0, recentCanvasLimit)
+  try {
+    localStorage.setItem("ming.recentCanvases", JSON.stringify(recentVisits))
+  } catch {}
+}
+function listCanvases() {
+  if (!listingCanvases) {
+    listingCanvases = request("/studio/canvases")
+      .then((list) => {
+        canvases = list
+        return list
+      })
+      .finally(() => { listingCanvases = null })
+  }
+  return listingCanvases
+}
 async function activate(project) {
   ready = false
   dismiss()
@@ -234,28 +341,86 @@ async function activate(project) {
   updateLocation(project)
   status(idleHint)
   await board.load(project.document)
+  rememberCanvas(project)
   ready = true
   board.draw()
   splits?.poll()
 }
 async function openProject(id) {
+  if (id === store.project.id) return
   await store.flush()
   await activate(await request("/studio/canvases/" + id))
 }
-async function openPicker() {
-  const list = await request("/studio/canvases")
-  $("projects").replaceChildren(
+const chooseCanvas = attempt(async (id) => {
+  await openProject(id)
+  $("picker").close()
+  board.el.focus({ preventScroll: true })
+})
+function renderRecentCanvases() {
+  const list = $("recent-canvases"), current = store.project
+  const byId = new Map(canvases.map((canvas) => [canvas.id, canvas]))
+  byId.set(current.id, current)
+  const ids = [...new Set([current.id, ...recentCanvasIds(), ...byId.keys()])]
+    .filter((id) => byId.has(id)).slice(0, recentCanvasLimit)
+  if (ids.length === list.childElementCount && ids.every((id, i) => {
+    const button = list.children[i]
+    return button.dataset.canvasId === id && button.title === byId.get(id).name
+  })) return
+  const focusId = list.contains(document.activeElement) ? document.activeElement.dataset.canvasId : null
+  list.replaceChildren(...ids.map((id) => {
+    const button = document.createElement("button")
+    button.type = "button"
+    button.dataset.canvasId = id
+    button.setAttribute("role", "menuitemradio")
+    button.setAttribute("aria-checked", String(id === current.id))
+    const name = document.createElement("span")
+    name.textContent = button.title = byId.get(id).name
+    button.append(name)
+    return button
+  }))
+  if (focusId) {
+    const next = [...list.children].find((button) => button.dataset.canvasId === focusId) || list.firstElementChild
+    next?.focus({ preventScroll: true })
+  }
+}
+function openRecentCanvases() {
+  renderRecentCanvases()
+  listCanvases().then(() => {
+    if (!$("canvas-menu").hidden) renderRecentCanvases()
+  }).catch(() => {})
+}
+function renderCanvasPicker() {
+  const query = canvasSearch.value.trim().toLocaleLowerCase()
+  const list = canvases.filter((canvas) => canvas.name.toLocaleLowerCase().includes(query))
+  const results = $("projects")
+  results.replaceChildren(
     ...list.map((p) => {
       const button = document.createElement("button")
-      button.textContent = p.name + (p.id === store.project.id ? " · current" : "")
-      button.onclick = attempt(async () => {
-        await openProject(p.id)
-        $("picker").close()
-      })
+      button.type = "button"
+      if (p.id === store.project.id) button.setAttribute("aria-current", "true")
+      const details = document.createElement("span")
+      const name = document.createElement("span"), edited = document.createElement("time")
+      name.className = "project-name"
+      name.textContent = p.name
+      const updated = new Date(p.updated * 1000)
+      edited.dateTime = updated.toISOString()
+      edited.textContent = canvasDate.format(updated)
+      details.append(name, edited)
+      button.append(details)
+      button.onclick = () => chooseCanvas(p.id)
       return button
     }),
   )
+  results.scrollTop = 0
+  results.hidden = !list.length
+  $("no-canvas-results").hidden = !!list.length
+}
+async function openPicker() {
+  await listCanvases()
+  canvasSearch.value = ""
+  renderCanvasPicker()
   $("picker").showModal()
+  canvasSearch.focus({ preventScroll: true })
 }
 function nameDialog(title, initial, action) {
   $("picker").close()
@@ -279,7 +444,8 @@ function createDialog(fromSelection = false) {
 }
 function saveCopy() {
   nameDialog("Save a copy", store.project.name + " copy", async (name) => {
-    if (store.writing) await store.writing.catch(() => {})
+    // A copy can still preserve this window's edits if the original has a save conflict.
+    await store.flush().catch(() => {})
     const doc = copyOf(board.doc)
     const project = await createProject(name)
     const result = await request("/studio/canvases/" + project.id, {
@@ -628,6 +794,7 @@ const run = attempt(async (value) => {
   board.el.focus({ preventScroll: true })
   await action.fn()
 })
+$("copy-layer").onclick = () => run("copy layer")
 $("command").onsubmit = (e) => {
   e.preventDefault()
   if (splitImage()) submitSplit()
@@ -659,8 +826,15 @@ $("query").oninput = suggest
 // Top bar: canvas menu, adding images, history, zoom, commands and the shortcuts sheet.
 function zoomTo(target) {
   if (target === "fit") board.fit(bounds([...board.doc.objects, ...board.doc.frames]))
-  else if (target === "selection") board.fit(board.selection || bounds(board.doc.objects))
-  else if (target === "actual") board.zoomAt(board.viewCenter(), 1 / board.camera.z)
+  else if (target === "selection") {
+    const selection = board.selection || bounds(board.doc.objects)
+    board.fit(selection)
+    if (board.transformItem && !selectionActions.hidden) {
+      const sideRoom = (board.el.clientWidth - selection.w * board.camera.z) / 2
+      if (sideRoom < selectionActions.offsetWidth + 40)
+        board.fit(selection, selectionActions.offsetHeight + 36)
+    }
+  } else if (target === "actual") board.zoomAt(board.viewCenter(), 1 / board.camera.z)
   else board.zoomAt(board.viewCenter(), target)
   board.draw()
   changed()
@@ -674,8 +848,9 @@ const closers = []
 function closeMenus() {
   for (const close of closers) close()
 }
-function menuButton(button, menu, onChoose) {
-  const items = () => [...menu.querySelectorAll("[role=menuitem]")]
+function menuButton(button, menu, onChoose, onOpen) {
+  const itemSelector = "[role=menuitem], [role=menuitemradio]"
+  const items = () => [...menu.querySelectorAll(itemSelector)]
   const close = (focus = false) => {
     if (menu.hidden) return
     menu.hidden = true
@@ -684,8 +859,10 @@ function menuButton(button, menu, onChoose) {
   }
   closers.push(close)
   button.onclick = () => {
-    if (!menu.hidden) return close()
+    if (!menu.hidden) return close(true)
+    if (!enabled()) return
     closeMenus()
+    onOpen?.()
     menu.hidden = false
     button.setAttribute("aria-expanded", "true")
     items()[0].focus()
@@ -703,9 +880,9 @@ function menuButton(button, menu, onChoose) {
     }
   })
   menu.addEventListener("click", (e) => {
-    const item = e.target.closest("[role=menuitem]")
+    const item = e.target.closest(itemSelector)
     if (!item) return
-    close()
+    close(true)
     if (enabled()) onChoose(item)
   })
 }
@@ -713,16 +890,18 @@ document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest(".menu-wrap")) closeMenus()
 })
 menuButton($("canvas-button"), $("canvas-menu"), (item) => {
-  const choice = item.dataset.canvas
-  if (choice === "new") createDialog()
-  else if (choice === "open") attempt(openPicker)()
-  else if (choice === "copy") saveCopy()
+  const { canvas, canvasId } = item.dataset
+  if (canvasId) chooseCanvas(canvasId)
+  else if (canvas === "new") createDialog()
+  else if (canvas === "all") attempt(openPicker)()
+  else if (canvas === "copy") saveCopy()
   else
     nameDialog("Rename canvas", store.project.name, (name) => {
       store.project.name = name
+      rememberCanvas(store.project)
       changed()
     })
-})
+}, openRecentCanvases)
 menuButton($("zoom-button"), $("zoom-menu"), (item) => zoomTo(item.dataset.zoom))
 $("zoom-in").onclick = () => enabled() && zoomTo(1.22)
 $("zoom-out").onclick = () => enabled() && zoomTo(1 / 1.22)
@@ -755,12 +934,57 @@ $("undo").title = `Undo (${mac ? "⌘Z" : "Ctrl+Z"})`
 $("redo").title = `Redo (${mac ? "⇧⌘Z" : "Ctrl+Shift+Z"})`
 $("zoom-in").title = `Zoom in (${mac ? "⌘+" : "Ctrl++"})`
 $("zoom-out").title = `Zoom out (${mac ? "⌘−" : "Ctrl+−"})`
-new ResizeObserver(() => {
-  board.insetTop = $("bar").offsetHeight
-}).observe($("bar"))
-board.insetTop = $("bar").offsetHeight
+const chromeResize = new ResizeObserver(() => {
+  updateCanvasInset()
+  board.draw()
+})
+chromeResize.observe($("bar"))
+chromeResize.observe(selectionActions)
+updateCanvasInset()
+for (const button of flipButtons) {
+  button.onclick = () => {
+    const item = board.transformItem, key = button.dataset.flip
+    if (enabled() && item) board.changeTransform(item, { [key]: !item[key] })
+  }
+}
+for (const input of transformInputs) {
+  const key = input.dataset.transform
+  let editing
+  input.onfocus = () => { editing = board.transformItem }
+  input.onchange = () => {
+    const item = board.transformItem, value = input.valueAsNumber
+    if (!item || item !== editing || !enabled()) return
+    if (!Number.isFinite(value) || (key !== "angle" && value <= 0)) {
+      status(key === "angle" ? "Enter a rotation in degrees." : "Enter a size greater than zero.", true)
+    } else if (value !== transformValue(item, key)) {
+      const values = key === "angle" ? { angle: normalizedAngle(value) } : resizedLayer(item, value / item[key])
+      if (Object.values(values).every(Number.isFinite)) board.changeTransform(item, values)
+      else status("Enter a smaller size.", true)
+    }
+    input.value = transformValue(item, key)
+  }
+  input.onkeydown = (e) => {
+    if (e.key !== "Enter" && e.key !== "Escape") return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.key === "Escape" && board.transformItem) input.value = transformValue(board.transformItem, key)
+    board.el.focus({ preventScroll: true })
+  }
+}
 $("browse").onclick = attempt(openPicker)
 $("new-project").onclick = () => createDialog()
+canvasSearch.oninput = renderCanvasPicker
+canvasSearch.onkeydown = (e) => {
+  const results = $("projects")
+  if (!results.firstElementChild || e.isComposing) return
+  if (e.key === "ArrowDown") {
+    e.preventDefault()
+    results.firstElementChild.focus()
+  } else if (e.key === "Enter" && results.childElementCount === 1) {
+    e.preventDefault()
+    results.firstElementChild.click()
+  }
+}
 $("example").onclick = attempt(example)
 $("file").onchange = attempt(async (e) => {
   const files = [...e.target.files]
@@ -827,6 +1051,11 @@ function nudge(dx, dy) {
 }
 document.addEventListener("keydown", (e) => {
   if (!enabled() || e.isComposing || document.querySelector("dialog[open]")) return
+  if (board.drag?.transform) {
+    if (e.key === "Escape") board.endTransform()
+    e.preventDefault()
+    return
+  }
   if (layerPicker.open && e.key === "Escape") {
     const trigger = layerPicker.buttons.get(layerPicker.open)
     layerPicker.close()
@@ -878,7 +1107,7 @@ document.addEventListener("keydown", (e) => {
     }
     return
   }
-  if (e.altKey) return
+  if (e.altKey || e.target.closest("#layer-transform")) return
   // On a focused canvas with a selected image, typing starts its split prompt instead.
   if (e.shiftKey && (e.code === "Digit1" || e.code === "Digit2") && !(e.target === board.el && splitImage())) {
     e.preventDefault()
@@ -933,6 +1162,7 @@ window.addEventListener("keyup", (e) => {
 })
 window.addEventListener("blur", () => {
   board.space = false
+  board.endTransform()
 })
 window.addEventListener("beforeunload", (e) => {
   if (store.dirty || busy) {
@@ -946,7 +1176,7 @@ document.addEventListener("visibilitychange", () => {
 async function init() {
   const [presets, projects, health] = await Promise.all([
     request("/presets.json"),
-    request("/studio/canvases"),
+    listCanvases(),
     request("/studio/health"),
   ])
   config = presets.example
@@ -960,7 +1190,7 @@ async function init() {
   splits = new Splits(board, { active: enabled, changed, checkpoint, status })
   await activate(project)
   if (requested && !requestedExists)
-    status("That saved canvas is unavailable. Use Open canvas to choose another.", true)
+    status("That saved canvas is unavailable. Choose another from the canvas menu.", true)
   let last
   try {
     last = JSON.parse(localStorage.getItem("ming.last"))

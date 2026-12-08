@@ -221,6 +221,9 @@ kbd {
   height: 15px;
   color: var(--muted);
 }
+#canvas-button .canvas-switch-icon {
+  display: none;
+}
 #bar #add-image {
   margin-left: 6px;
   padding: 0 13px 0 10px;
@@ -238,6 +241,119 @@ kbd {
 }
 #commands .label {
   color: var(--ink);
+}
+#selection-actions {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 5px 18px var(--shadow);
+}
+#selection-actions.layer-menu {
+  width: 244px;
+}
+#selection-actions.transforming {
+  pointer-events: none;
+}
+.layer-menu-actions {
+  padding: 4px;
+}
+.layer-menu-actions + .transform-fields,
+#layer-copy-action {
+  border-top: 1px solid var(--line);
+}
+#layer-transform button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  text-align: left;
+  background: transparent;
+}
+#layer-transform button:focus-visible {
+  outline-offset: -2px;
+}
+#layer-transform button svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--muted);
+}
+#layer-transform [data-flip="flipY"] svg {
+  transform: rotate(90deg);
+}
+#layer-transform button:hover {
+  background: var(--surface-hover);
+}
+#layer-transform button:disabled {
+  color: var(--disabled);
+  cursor: default;
+}
+#layer-transform button[aria-pressed="true"] {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+}
+.layer-menu-actions [aria-pressed="true"]::after {
+  content: "";
+  box-sizing: content-box;
+  width: 5px;
+  height: 9px;
+  margin: -3px 3px 0 auto;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.transform-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  padding: 8px 10px 10px;
+}
+#layer-transform label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.transform-unit {
+  margin-inline-start: 2px;
+  font-size: 11px;
+}
+#layer-transform input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  appearance: textfield;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#layer-transform input::-webkit-inner-spin-button {
+  appearance: none;
+}
+@media (pointer: coarse) {
+  #layer-transform :is(button, input) {
+    min-height: 44px;
+  }
+  #layer-transform input {
+    font-size: 16px;
+  }
 }
 .menu-wrap {
   position: relative;
@@ -264,6 +380,32 @@ kbd {
   justify-content: space-between;
   height: 34px;
   font-weight: 400;
+}
+#canvas-menu {
+  width: min(278px, calc(100vw - 24px));
+}
+#recent-canvases button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#recent-canvases button[aria-checked="true"],
+#projects button[aria-current="true"] {
+  font-weight: 600;
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+}
+#recent-canvases button[aria-checked="true"]::after,
+#projects button[aria-current="true"]::after {
+  content: "";
+  flex: none;
+  box-sizing: content-box;
+  width: 5px;
+  height: 9px;
+  margin: -3px 4px 0;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
 }
 .menu hr {
   margin: 4px 3px;
@@ -412,17 +554,16 @@ kbd {
   text-decoration: none;
 }
 #command {
-  position: absolute;
-  z-index: 2;
   display: flex;
   align-items: center;
   gap: 5px;
-  width: min(224px, calc(100% - 16px));
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  width: 224px;
+  max-width: 100%;
   padding: 5px 6px 5px 12px;
-  box-shadow: 0 5px 18px var(--shadow);
+}
+#layer-transform:not([hidden]) + #command {
+  width: 100%;
+  border-top: 1px solid var(--line);
 }
 #query {
   border: 0;
@@ -439,7 +580,7 @@ kbd {
   color: var(--placeholder);
 }
 #command.composing {
-  width: min(340px, calc(100% - 16px));
+  width: 340px;
   display: grid;
   grid-template-columns: 1fr auto;
   padding: 9px;
@@ -458,6 +599,13 @@ kbd {
 #split-controls {
   display: flex;
   gap: 6px;
+}
+.layer-menu #split-controls {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.layer-menu #command.composing #enter {
+  align-self: end;
 }
 #split-controls select {
   border: 0;
@@ -481,7 +629,7 @@ kbd {
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  max-height: 190px;
+  max-height: var(--suggestions-height, 190px);
   overflow: auto;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -489,7 +637,7 @@ kbd {
   padding: 4px;
   box-shadow: 0 8px 20px var(--shadow);
 }
-#command.up #suggestions {
+#selection-actions.up #suggestions {
   top: auto;
   bottom: calc(100% + 4px);
 }
@@ -592,8 +740,36 @@ dialog a.primary {
   margin-top: 12px;
 }
 #projects {
-  max-height: 50dvh;
+  max-height: min(50dvh, 380px);
   overflow: auto;
+}
+#canvas-search {
+  margin-bottom: 8px;
+}
+#projects button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+#projects .project-name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+#projects time,
+#no-canvas-results {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+#projects time {
+  display: block;
+  margin-top: 1px;
+}
+#no-canvas-results {
+  margin: 5px 0;
+  padding: 6px 8px;
 }
 #png-preview {
   display: block;
@@ -682,5 +858,39 @@ dialog#shortcuts {
   }
   .keys dd {
     margin-bottom: 8px;
+  }
+}
+@media (max-width: 360px) {
+  #bar {
+    gap: 4px;
+  }
+  #bar .bar-side {
+    gap: 2px;
+  }
+  #bar #canvas-button {
+    position: relative;
+    justify-content: center;
+    gap: 2px;
+    width: 44px;
+    height: 40px;
+    padding-inline: 4px;
+  }
+  #canvas-button .canvas-switch-icon {
+    display: block;
+    width: 17px;
+    height: 17px;
+    color: var(--ink);
+  }
+  #canvas-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  #bar #add-image {
+    margin-left: 0;
+  }
+  #bar #zoom-button {
+    padding-inline: 6px;
   }
 }

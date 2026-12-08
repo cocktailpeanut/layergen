@@ -1,4 +1,5 @@
 import { uid } from "./board.js"
+import { imageMatrix } from "./layer-geometry.js"
 import { request } from "./projects.js"
 
 const smallNumbers = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ")
@@ -94,9 +95,13 @@ export class Splits {
       form.set("example", "room-study")
       form.set("seed", "42")
     } else if (source.sourceJob) form.set("source_job", source.sourceJob)
-    else {
-      const blob = source.crop ? await this.board.bitmap() : await (await fetch(source.src)).blob()
-      form.set("image", blob, "canvas-image.png")
+    else if (source.crop) {
+      // Send the source crop. The resulting layers inherit the canvas transform below.
+      const [, , w, h] = source.crop
+      const crop = { src: source.src, crop: source.crop, x: 0, y: 0, w, h }
+      form.set("image", await this.board.bitmap([crop], crop), "canvas-image.png")
+    } else {
+      form.set("image", await (await fetch(source.src)).blob(), "canvas-image.png")
     }
     this.openSocket()
     const result = await request("/studio/jobs", { method: "POST", body: form })
@@ -120,20 +125,25 @@ export class Splits {
     delete source.started
     this.events.checkpoint()
     const stack = uid()
+    const matrix = imageMatrix(source)
     const layers = crops.map(({ layer, item }, i) => {
       const [x, y, w, h] = item.box,
         sx = source.w / item.im.naturalWidth,
         sy = source.h / item.im.naturalHeight
+      const center = matrix.transformPoint({ x: (x + w / 2) * sx, y: (y + h / 2) * sy })
       return {
         id: uid(),
         name: layer.name,
         src: layer.url,
         crop: item.box,
         stack,
-        x: source.x + x * sx,
-        y: source.y + y * sy,
+        x: center.x - w * sx / 2,
+        y: center.y - h * sy / 2,
         w: w * sx,
         h: h * sy,
+        angle: source.angle,
+        flipX: source.flipX,
+        flipY: source.flipY,
         base: crops.length > 1 && i === crops.length - 1,
         job: result.id,
       }

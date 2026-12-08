@@ -7,8 +7,8 @@
     <title>LayerGen</title>
     <link rel="icon" href="/studio-icon.png" />
     <script src="/theme.js?v=layergen5"></script>
-    <link rel="stylesheet" href="/studio.css?v=layergen5" />
-    <script type="module" src="/studio.js?v=layergen5"></script>
+    <link rel="stylesheet" href="/studio.css?v=layergen10" />
+    <script type="module" src="/studio.js?v=layergen11"></script>
   </head>
   <body>
     <main id="studio" aria-label="LayerGen">
@@ -18,11 +18,14 @@
         <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></symbol>
         <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></symbol>
         <symbol id="i-down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" /></symbol>
+        <symbol id="i-canvases" viewBox="0 0 24 24"><rect x="3.5" y="7" width="14" height="13" rx="2" /><path d="M7.5 7V6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-1" /></symbol>
         <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.5-2.7 4" /><path d="M12 17.4h.01" /></symbol>
         <symbol id="i-image" viewBox="0 0 24 24"><path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6" /><path d="m4 16 4.3-4.3a1.8 1.8 0 0 1 2.6 0L15 16" /><circle cx="15.5" cy="8.5" r="1.5" /><path d="M19 16v6M16 19h6" /></symbol>
         <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></symbol>
         <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" /></symbol>
         <symbol id="i-command" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="m14.5 7.5-5 9" /></symbol>
+        <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18M8 5 3.5 17H8V5Zm8 0 4.5 12H16V5Z" /></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></symbol>
       </svg>
       <header id="bar">
         <div class="bar-side">
@@ -30,12 +33,15 @@
           <span class="brand">LayerGen</span>
           <span class="bar-divider" aria-hidden="true"></span>
           <div class="menu-wrap">
-            <button id="canvas-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="canvas-menu" title="Canvas">
+            <button id="canvas-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="canvas-menu" title="Canvas" disabled>
+              <svg class="canvas-switch-icon" aria-hidden="true"><use href="#i-canvases" /></svg>
               <span id="canvas-name">Canvas</span><svg><use href="#i-down" /></svg>
             </button>
             <div id="canvas-menu" class="menu" role="menu" aria-label="Canvas" hidden>
+              <div id="recent-canvases" role="group" aria-label="Recent canvases"></div>
+              <hr />
+              <button type="button" role="menuitem" data-canvas="all">All canvases…</button>
               <button type="button" role="menuitem" data-canvas="new">New canvas</button>
-              <button type="button" role="menuitem" data-canvas="open">Open canvas…</button>
               <hr />
               <button type="button" role="menuitem" data-canvas="rename">Rename…</button>
               <button type="button" role="menuitem" data-canvas="copy">Save a copy…</button>
@@ -69,6 +75,43 @@
           </button>
         </div>
       </header>
+      <div id="selection-actions" hidden>
+        <div id="layer-transform" role="group" aria-label="Layer actions" hidden>
+          <div class="layer-menu-actions">
+            <button type="button" data-flip="flipX" aria-pressed="false"><svg aria-hidden="true"><use href="#i-flip" /></svg>Flip left/right</button>
+            <button type="button" data-flip="flipY" aria-pressed="false"><svg aria-hidden="true"><use href="#i-flip" /></svg>Flip top/bottom</button>
+          </div>
+          <div class="transform-fields">
+            <label><span>Width <span class="transform-unit" aria-hidden="true">px</span></span><input type="number" data-transform="w" step="any" inputmode="decimal" aria-label="Width in pixels"></label>
+            <label><span>Height <span class="transform-unit" aria-hidden="true">px</span></span><input type="number" data-transform="h" step="any" inputmode="decimal" aria-label="Height in pixels"></label>
+            <label><span>Rotate <span class="transform-unit" aria-hidden="true">°</span></span><input type="number" data-transform="angle" step="any" inputmode="decimal" aria-label="Rotation in degrees"></label>
+          </div>
+          <div id="layer-copy-action" class="layer-menu-actions" hidden>
+            <button id="copy-layer" type="button"><svg aria-hidden="true"><use href="#i-copy" /></svg>Copy layer</button>
+          </div>
+        </div>
+        <form id="command" autocomplete="off" hidden>
+          <textarea id="split-prompt" rows="2" maxlength="32000" enterkeyhint="send"
+            placeholder="How should I split this?" aria-label="How should I split this?" hidden></textarea>
+          <input
+            id="query"
+            aria-label="Canvas command"
+            aria-controls="suggestions"
+            spellcheck="false"
+          />
+          <div id="split-controls" hidden>
+            <select id="count" aria-label="Layer count" title="Layer count"></select>
+            <select id="resolution" aria-label="Split resolution" title="Split resolution">
+              <option value="512">512 px</option><option value="1024">1024 px</option>
+            </select>
+            <select id="speed" aria-label="Split speed" title="Fast reuses steps that barely change" hidden>
+              <option value="exact">Exact</option><option value="fast">Fast</option>
+            </select>
+          </div>
+          <button type="submit" id="enter" aria-label="Run command">↵</button>
+          <div id="suggestions" aria-label="Suggested commands" hidden></div>
+        </form>
+      </div>
       <canvas
         id="board"
         tabindex="0"
@@ -85,36 +128,17 @@
         </div>
       </div>
       <input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
-      <form id="command" autocomplete="off" hidden>
-        <textarea id="split-prompt" rows="2" maxlength="32000" enterkeyhint="send"
-          placeholder="How should I split this?" aria-label="How should I split this?" hidden></textarea>
-        <input
-          id="query"
-          aria-label="Canvas command"
-          aria-controls="suggestions"
-          spellcheck="false"
-        />
-        <div id="split-controls" hidden>
-          <select id="count" aria-label="Layer count" title="Layer count"></select>
-          <select id="resolution" aria-label="Split resolution" title="Split resolution">
-            <option value="512">512 px</option><option value="1024">1024 px</option>
-          </select>
-          <select id="speed" aria-label="Split speed" title="Fast reuses steps that barely change" hidden>
-            <option value="exact">Exact</option><option value="fast">Fast</option>
-          </select>
-        </div>
-        <button type="submit" id="enter" aria-label="Run command">↵</button>
-        <div id="suggestions" aria-label="Suggested commands" hidden></div>
-      </form>
       <div class="foot">
         <span id="message" role="status" aria-live="polite">Opening canvas…</span>
       </div>
-      <dialog id="picker">
+      <dialog id="picker" aria-labelledby="picker-title">
         <form method="dialog" class="dialog-head">
-          <h2>Open canvas</h2>
+          <h2 id="picker-title">All canvases</h2>
           <button aria-label="Close">×</button>
         </form>
+        <input id="canvas-search" type="search" aria-label="Search canvases" aria-controls="projects" placeholder="Search canvases" autocomplete="off">
         <div id="projects"></div>
+        <p id="no-canvas-results" role="status" hidden>No canvases match your search.</p>
         <button id="new-project" class="subtle">New canvas</button>
       </dialog>
       <dialog id="naming">
@@ -139,7 +163,10 @@
           <dt>Pull a layer out</dt><dd>Drag it off its image. Hold <kbd data-alt>Alt</kbd> to drag a copy instead</dd>
           <dt>Move a split image</dt><dd>Drag its background</dd>
           <dt>See every layer</dt><dd>Click the layer count above the image</dd>
-          <dt>Select several</dt><dd><kbd>Shift</kbd>-drag a box, or <kbd>Shift</kbd>-click</dd>
+          <dt>Resize</dt><dd>Drag any corner or enter a width or height in the menu beside the layer</dd>
+          <dt>Flip</dt><dd>Select a layer for Flip left/right and Flip top/bottom</dd>
+          <dt>Rotate</dt><dd>Drag the round handle or enter an angle. Hold <kbd>Shift</kbd> while dragging to snap to 15°</dd>
+          <dt>Select several</dt><dd><kbd data-mod>Click</kbd> or <kbd>Shift</kbd>-click to add or remove layers. <kbd>Shift</kbd>-drag a box to select by area. Drag anywhere within the selection to move the layers together.</dd>
           <dt>Frame</dt><dd>Select several, then Commands → create frame</dd>
           <dt>Nudge</dt><dd>Arrow keys, with <kbd>Shift</kbd> for 10 px</dd>
           <dt>Duplicate · Delete</dt><dd><kbd data-mod>D</kbd> · <kbd>Delete</kbd></dd>
@@ -152,7 +179,7 @@
           <h2 id="png-name">PNG</h2>
           <button aria-label="Close">×</button>
         </form>
-        <img id="png-preview" alt="Transparent PNG" />
+        <img id="png-preview" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Transparent PNG" />
         <p>Right-click or long-press the image to copy it.</p>
         <a id="png-link" class="primary" download>Download PNG</a>
       </dialog>
