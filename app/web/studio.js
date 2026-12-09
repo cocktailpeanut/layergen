@@ -199,7 +199,7 @@ function renderCommand(form, image) {
     promptField.setCustomValidity($("count").value ? "" : "Choose a layer count from 1 to 32.")
     $("suggestions").hidden = true
   } else promptField.setCustomValidity("")
-  $("query").placeholder = menu ? "Type a command…" : defaultCommand()
+  $("query").placeholder = menu ? "Type a command…" : board.transformItem?.crop ? "Search layer actions…" : defaultCommand()
 }
 function positionSelectionActions(selection, layer) {
   const { clientWidth, clientHeight } = board.el
@@ -256,7 +256,7 @@ function render() {
   renderTransform(layer && (board.transformPreview || layer))
   copyLayerAction.hidden = !showCopy
   $("copy-layer").disabled = busy
-  form.hidden = !visible || draggingTransform || showCopy || (!selection && !menu)
+  form.hidden = !visible || draggingTransform || (!selection && !menu)
   selectionActions.hidden = transformBar.hidden && form.hidden
   if (selectionActions.hidden) return
   selectionActions.classList.toggle("layer-menu", !!layer)
@@ -794,6 +794,7 @@ const run = attempt(async (value) => {
   board.el.focus({ preventScroll: true })
   await action.fn()
 })
+$("split-layer").onclick = () => run("split into layers")
 $("copy-layer").onclick = () => run("copy layer")
 $("command").onsubmit = (e) => {
   e.preventDefault()
